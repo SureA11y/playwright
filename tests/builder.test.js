@@ -1760,3 +1760,38 @@ test('A11yCoreBuilder: frames(true) leaves out a frame behind an open modal dial
     await browser.close();
   }
 });
+
+test('A11yCoreBuilder: frames(true) scans many sub-frames a few at a time and keeps each result in its frame\'s place', async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    // Every third frame holds an image without a text alternative, so a
+    // result out of place shows as a failure on the wrong frame.
+    const frame = (i) => `<iframe title="f${i}" srcdoc="${i % 3 ? '<p>f' + i + '</p>' : '<img src=x.png>'}"></iframe>`;
+    await page.setContent('<html><body>' + Array.from({ length: 12 }, (_, i) => frame(i)).join('') + '</body></html>');
+    await page.waitForLoadState('load');
+
+    let running = 0;
+    let most = 0;
+    for (const f of page.frames().slice(1)) {
+      const realEvaluate = f.evaluate.bind(f);
+      f.evaluate = async (...args) => {
+        running += 1;
+        most = Math.max(most, running);
+        try { return await realEvaluate(...args); } finally { running -= 1; }
+      };
+    }
+
+    const results = await new A11yCoreBuilder({ page }).frames(true).analyze();
+
+    assert.strictEqual(results.frames.length, 12);
+    results.frames.forEach((r, i) => {
+      const img = r.checksResults.find((c) => c.ruleId === 'img-alt-present');
+      assert.strictEqual(img.outcome, i % 3 ? 'notApplicable' : 'fail', `frame ${i}`);
+    });
+    assert.ok(most > 1, 'frames are scanned more than one at a time');
+    assert.ok(most <= 4, `at most 4 frames at once, not ${most}`);
+  } finally {
+    await browser.close();
+  }
+});

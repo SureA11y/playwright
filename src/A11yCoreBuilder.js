@@ -85,6 +85,24 @@ const findOccurrenceElement = eval(`(args) => {
   return queryOccurrenceElement(args.selector, args.shadowHostSelectors);
 }`);
 
+// How many sub-frames a .frames(true) scan runs at once.
+const FRAME_CONCURRENCY = 4;
+
+/** Maps `items` through async `fn`, at most `limit` at a time, keeping their order. */
+async function mapInBatches(items, limit, fn) {
+  const out = new Array(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next;
+      next += 1;
+      out[i] = await fn(items[i]);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return out;
+}
+
 /**
  * Playwright binding for surea11y -- scans a real, already-rendered page.
  *
@@ -369,22 +387,25 @@ class A11yCoreBuilder extends A11yCoreBuilderBase {
       if (!readings.has(frame)) readings.set(frame, this._readFrame(frame, mainFrame, readingOf, engineOptions, contextSelector));
       return readings.get(frame);
     };
-    const frames = [];
-    for (const frame of subFrames) {
+    const scanFrame = async (frame) => {
       try {
         const reading = await readingOf(frame);
-        if (reading.skipped) continue;
-        frames.push(this._applyReportOnly(await runInFrame(frame, null, frameEngineOptions(engineOptions, reading))));
+        if (reading.skipped) return null;
+        return this._applyReportOnly(await runInFrame(frame, null, frameEngineOptions(engineOptions, reading)));
       } catch (e) {
         // A frame can detach/navigate away mid-scan, or be a sandboxed
         // frame the browser blocks scripting in -- don't let one bad frame
         // abort the whole multi-frame scan; report it and keep going.
-        frames.push({
+        return {
           url: (typeof frame.url === 'function' ? frame.url() : null),
           error: (e && e.message) || String(e)
-        });
+        };
       }
-    }
+    };
+    // A few frames at a time, each result in its frame's place in
+    // page.frames(). Element pictures scroll the page, so with .screenshots()
+    // they go one at a time.
+    const frames = (await mapInBatches(subFrames, this._screenshots ? 1 : FRAME_CONCURRENCY, scanFrame)).filter(Boolean);
 
     return { topFrame, frames };
   }
