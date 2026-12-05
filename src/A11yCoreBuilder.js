@@ -54,8 +54,25 @@ const getScanInPage = () => {
 
 // The engine sent once per document and kept there between scans
 // (binding-base 1.9 and later); scanInPage otherwise.
+const inPageEngine = loadInPageEngine();
 const engineDelivery =
-  typeof bindingBase.createEngineDelivery === 'function' ? bindingBase.createEngineDelivery(runa11yCoreInPage) : null;
+  typeof bindingBase.createEngineDelivery === 'function'
+    ? bindingBase.createEngineDelivery(runa11yCoreInPage, { inPageEngine })
+    : null;
+// Playwright checks a function's whole source in Node before sending it:
+// for runa11yCoreInPage's 5.7M characters an argument is cheaper, for
+// core's 2.1M-character build it isn't, and the page then needs no eval.
+const sendEngineAs = inPageEngine ? 'function' : 'data';
+
+// Core's build of the engine for drivers (core 1.19 and later): minified,
+// ASCII only, other locales on demand. null with an older core.
+function loadInPageEngine() {
+  try {
+    return require('@surea11y/core/in-page-engine').inPageEngine;
+  } catch (e) {
+    return null;
+  }
+}
 
 // Finds an occurrence's element through its shadow hosts. Since
 // @surea11y/core 1.10.0 an occurrence inside a shadow tree carries
@@ -301,8 +318,7 @@ class A11yCoreBuilder extends A11yCoreBuilderBase {
             (fn, arg) => frameOrPage.evaluate(fn, arg),
             engineDelivery,
             { pageUrl: frameUrl, contextSelector: frameContextSelector, engineOptions: scanOptions, runOnly },
-            // Playwright checks a function's whole source in Node before sending it: an argument is cheaper.
-            { sendEngineAs: 'data' }
+            { sendEngineAs }
           )
           : await frameOrPage.evaluate(getScanInPage(), {
             url: frameUrl,

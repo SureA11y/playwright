@@ -103,7 +103,8 @@ for (const browserType of ['chromium', 'firefox', 'webkit']) {
       await page.evaluate(() => {
         const realEval = window.eval;
         // Playwright evaluates through the page's eval: only the engine loaded on its own is refused.
-        window.eval = (code) => (typeof code === 'string' && code.startsWith('(function surea11yInPageScan') ? null : realEval(code));
+        window.eval = (code) =>
+          typeof code === 'string' && /^\((function surea11yInPageScan|function \(run, toPayload\))/.test(code) ? null : realEval(code);
       });
       const results = await new A11yCoreBuilder({ page }).analyze();
       assert.ok(failIds(results).includes('img-alt-present'));
