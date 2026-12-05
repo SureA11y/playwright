@@ -141,3 +141,25 @@ test('failGate(): the same fails as a full scan, with fewer rules run', { skip: 
     await browser.close();
   }
 });
+
+test('withPacks(): a second scan of the document does not send the packs again', { skip: typeof require('@surea11y/core/pack').packScriptRegistered === 'function' ? false : 'needs @surea11y/core 1.19 or later' }, async () => {
+  const pack = require('../examples/acme-policy-pack.js');
+  const browser = await playwright.chromium.launch();
+  try {
+    const page = await browser.newPage();
+    await page.goto('data:text/html,' + encodeURIComponent(PAGE));
+    const realEvaluate = page.mainFrame().evaluate.bind(page.mainFrame());
+    let sent = 0;
+    page.mainFrame().evaluate = (fn, arg) => {
+      if (typeof fn === 'string' && fn.includes('@surea11y/core pack script')) sent += 1;
+      return realEvaluate(fn, arg);
+    };
+    const first = await new A11yCoreBuilder({ page }).withPacks(pack).analyze();
+    const second = await new A11yCoreBuilder({ page }).withPacks(pack).analyze();
+    assert.strictEqual(sent, 1);
+    assert.deepStrictEqual(second.engine.packs, first.engine.packs);
+    assert.deepStrictEqual(failIds(second), failIds(first));
+  } finally {
+    await browser.close();
+  }
+});
