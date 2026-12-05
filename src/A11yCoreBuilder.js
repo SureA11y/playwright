@@ -326,9 +326,12 @@ class A11yCoreBuilder extends A11yCoreBuilderBase {
       if (packScript) await frameOrPage.evaluate(packScript);
       // The text of the style sheets the frame can't read, fetched from Node
       // (binding-base 1.6.0 and core 1.14.0; nothing with older ones).
+      // With the engine kept in the page, the sheets' texts are kept there too:
+      // a later scan of the document fetches and sends only new ones.
+      const holdStyleSheets = !!engineDelivery && this._fetchStyleSheets !== false;
       const scanOptions =
         typeof this._styleSheetEngineOptions === 'function'
-          ? await this._styleSheetEngineOptions(frameOrPage, frameOptions)
+          ? await this._styleSheetEngineOptions(frameOrPage, frameOptions, { heldInPage: holdStyleSheets })
           : frameOptions;
       const result = rethrowEngineError(
         engineDelivery
@@ -336,7 +339,7 @@ class A11yCoreBuilder extends A11yCoreBuilderBase {
             (fn, arg) => frameOrPage.evaluate(fn, arg),
             engineDelivery,
             { pageUrl: frameUrl, contextSelector: frameContextSelector, engineOptions: scanOptions, runOnly },
-            { sendEngineAs }
+            { sendEngineAs, holdStyleSheets }
           )
           : await frameOrPage.evaluate(getScanInPage(), {
             url: frameUrl,
@@ -345,7 +348,7 @@ class A11yCoreBuilder extends A11yCoreBuilderBase {
             runOnly
           })
       );
-      this._warnScanGaps(result, '@surea11y/playwright');
+      this._warnScanGaps(result, '@surea11y/playwright', frameOrPage);
       // Right after the frame's scan, before reportOnly(): nothing unless
       // .screenshots() was called.
       if (this._screenshots) await this._screenshotFrame(frameOrPage, result);
