@@ -63,6 +63,10 @@ const engineDelivery =
 // for runa11yCoreInPage's 5.7M characters an argument is cheaper, for
 // core's 2.1M-character build it isn't, and the page then needs no eval.
 const sendEngineAs = inPageEngine ? 'function' : 'data';
+// Playwright's own serialization of a large result is slower than a JSON
+// string. Only with core 1.19 (which brought in-page-engine), whose results
+// hold no undefined: an older core's would lose those keys.
+const returnAs = inPageEngine ? 'json' : 'value';
 
 // Core's build of the engine for drivers (core 1.19 and later): minified,
 // ASCII only, other locales on demand. null with an older core.
@@ -339,7 +343,7 @@ class A11yCoreBuilder extends A11yCoreBuilderBase {
             (fn, arg) => frameOrPage.evaluate(fn, arg),
             engineDelivery,
             { pageUrl: frameUrl, contextSelector: frameContextSelector, engineOptions: scanOptions, runOnly },
-            { sendEngineAs, holdStyleSheets }
+            { sendEngineAs, holdStyleSheets, returnAs }
           )
           : await frameOrPage.evaluate(getScanInPage(), {
             url: frameUrl,
