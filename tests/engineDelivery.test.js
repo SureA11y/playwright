@@ -1,0 +1,114 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert');
+const playwright = require('playwright');
+const bindingBase = require('@surea11y/binding-base');
+const { A11yCoreBuilder } = require('../src/index.js');
+
+const SLOT = '__surea11yEngine';
+const PAGE = '<html lang="en"><head><title>t</title></head><body><main><img src="x.png"><button></button></main></body></html>';
+const failIds = (results) => results.checksResults.filter((r) => r.outcome === 'fail').map((r) => r.ruleId).sort();
+
+const cached = typeof bindingBase.createEngineDelivery === 'function';
+const skip = cached ? false : 'needs @surea11y/binding-base 1.9 or later';
+
+// A page served from a route, so it can carry response headers.
+async function servePage(page, body, headers = {}) {
+  await page.route('https://engine.test/**', (route) =>
+    route.fulfill({ status: 200, contentType: 'text/html', headers, body: route.request().url().endsWith('/frame') ? PAGE : body })
+  );
+  await page.goto('https://engine.test/');
+}
+
+test('a second scan in the same document reuses the engine the first one left', { skip }, async () => {
+  const browser = await playwright.chromium.launch();
+  try {
+    const page = await browser.newPage();
+    await page.goto('data:text/html,' + encodeURIComponent(PAGE));
+    const first = await new A11yCoreBuilder({ page }).analyze();
+    await page.evaluate((slot) => { window[slot].mark = 'kept'; }, SLOT);
+    const second = await new A11yCoreBuilder({ page }).analyze();
+    assert.strictEqual(await page.evaluate((slot) => window[slot].mark, SLOT), 'kept');
+    assert.deepStrictEqual(failIds(second), failIds(first));
+    assert.ok(failIds(first).includes('img-alt-present'));
+  } finally {
+    await browser.close();
+  }
+});
+
+test('a navigation loads the engine again', { skip }, async () => {
+  const browser = await playwright.chromium.launch();
+  try {
+    const page = await browser.newPage();
+    await page.goto('data:text/html,' + encodeURIComponent(PAGE));
+    await new A11yCoreBuilder({ page }).analyze();
+    await page.goto('data:text/html,' + encodeURIComponent(PAGE.replace('<button></button>', '')));
+    assert.strictEqual(await page.evaluate((slot) => slot in window, SLOT), false);
+    const results = await new A11yCoreBuilder({ page }).analyze();
+    assert.deepStrictEqual(failIds(results).includes('button-name-present'), false);
+    assert.ok(failIds(results).includes('img-alt-present'));
+  } finally {
+    await browser.close();
+  }
+});
+
+test('an engine error keeps its code once the engine is cached', { skip }, async () => {
+  const browser = await playwright.chromium.launch();
+  try {
+    const page = await browser.newPage();
+    await page.goto('data:text/html,' + encodeURIComponent(PAGE));
+    await new A11yCoreBuilder({ page }).analyze();
+    await assert.rejects(new A11yCoreBuilder({ page }).withRules(['img-alt-presnet']).analyze(), (err) => err.code === 'INVALID_RUN_ONLY');
+  } finally {
+    await browser.close();
+  }
+});
+
+test('each frame of a .frames(true) scan gets its own engine', { skip }, async () => {
+  const browser = await playwright.chromium.launch();
+  try {
+    const page = await browser.newPage();
+    await servePage(page, PAGE.replace('</main>', '<iframe title="f" src="https://engine.test/frame"></iframe></main>'));
+    await page.frames()[1].waitForLoadState();
+    const results = await new A11yCoreBuilder({ page }).frames(true).analyze();
+    assert.strictEqual(results.frames.length, 1);
+    assert.ok(failIds(results.frames[0]).includes('img-alt-present'));
+    for (const frame of page.frames()) assert.strictEqual(await frame.evaluate((slot) => slot in window, SLOT), true);
+  } finally {
+    await browser.close();
+  }
+});
+
+for (const browserType of ['chromium', 'firefox', 'webkit']) {
+  test(`a page whose CSP forbids eval is scanned in ${browserType}`, async () => {
+    const browser = await playwright[browserType].launch();
+    try {
+      const page = await browser.newPage();
+      await servePage(page, PAGE, { 'content-security-policy': "default-src 'self'; script-src 'self'" });
+      const first = await new A11yCoreBuilder({ page }).analyze();
+      const second = await new A11yCoreBuilder({ page }).analyze();
+      assert.ok(failIds(first).includes('img-alt-present'));
+      assert.deepStrictEqual(failIds(second), failIds(first));
+    } finally {
+      await browser.close();
+    }
+  });
+
+  test(`a page that replaced eval is still scanned in ${browserType}`, async () => {
+    const browser = await playwright[browserType].launch();
+    try {
+      const page = await browser.newPage();
+      await page.goto('data:text/html,' + encodeURIComponent(PAGE));
+      await page.evaluate(() => {
+        const realEval = window.eval;
+        // Playwright evaluates through the page's eval: only the engine loaded on its own is refused.
+        window.eval = (code) => (typeof code === 'string' && code.startsWith('(function surea11yInPageScan') ? null : realEval(code));
+      });
+      const results = await new A11yCoreBuilder({ page }).analyze();
+      assert.ok(failIds(results).includes('img-alt-present'));
+    } finally {
+      await browser.close();
+    }
+  });
+}
