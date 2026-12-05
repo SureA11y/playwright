@@ -163,3 +163,20 @@ test('withPacks(): a second scan of the document does not send the packs again',
     await browser.close();
   }
 });
+
+test('a built-in the page breaks after the engine is kept still fails the scan with PAGE_BUILTINS_BROKEN', { skip }, async () => {
+  const browser = await playwright.chromium.launch();
+  try {
+    const page = await browser.newPage();
+    await page.goto('data:text/html,' + encodeURIComponent(PAGE));
+    await new A11yCoreBuilder({ page }).analyze();
+    assert.strictEqual(await page.evaluate((slot) => slot in window, SLOT), true);
+    await page.evaluate(() => {
+      // eslint-disable-next-line no-extend-native
+      Array.prototype.filter = function () { return []; };
+    });
+    await assert.rejects(new A11yCoreBuilder({ page }).analyze(), (err) => err.code === 'PAGE_BUILTINS_BROKEN');
+  } finally {
+    await browser.close();
+  }
+});
