@@ -254,6 +254,11 @@ const results = await new A11yCoreBuilder({ page }).failGate().reportOnly(['fail
 
 Rules named with `.withRules()` still run, and the rules a pack (`.withPacks()`) or a custom rule changes are kept. Use it only for such a gate: the criteria the left-out rules check read as not evaluated in `rulesResults`, and their `cantTell` findings are gone. It needs `@surea11y/core` 1.19 and `@surea11y/binding-base` 1.9 or later; with older ones, or a pack named only by string in `.options({ packs })`, the scan runs every rule.
 
+
+### What a scan leaves in the page
+
+To send `@surea11y/core`'s engine only once per document (with `@surea11y/binding-base` 1.9), a scanned page keeps it in a non-enumerable global, `__surea11yEngine`, and the cross-origin style sheets the binding fetched for it in `__surea11yStyleSheets`. They are left out of `Object.keys(window)` and `for...in`, so the page's own code doesn't see them, but a test that checks a page's globals by name will. A navigation starts a new document without them.
+
 ### Getting a live element handle, not just a selector string
 
 By default each occurrence carries a CSS selector + HTML snippet, not a live reference to the element. Opt in to a real Playwright `ElementHandle` with `.elementRef(true)`:
