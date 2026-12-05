@@ -142,7 +142,13 @@ test('failGate(): the same fails as a full scan, with fewer rules run', { skip: 
   }
 });
 
-test('withPacks(): a second scan of the document does not send the packs again', { skip: typeof require('@surea11y/core/pack').packScriptRegistered === 'function' ? false : 'needs @surea11y/core 1.19 or later' }, async () => {
+const skipPacks =
+  typeof require('@surea11y/core/pack').packScriptRegistered === 'function' &&
+  typeof bindingBase.A11yCoreBuilderBase.prototype._registerPacks === 'function'
+    ? false
+    : 'needs @surea11y/core 1.19 and @surea11y/binding-base 1.9 or later';
+
+test('withPacks(): a second scan of the document does not send the packs again', { skip: skipPacks }, async () => {
   const pack = require('../examples/acme-policy-pack.js');
   const browser = await playwright.chromium.launch();
   try {
