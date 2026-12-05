@@ -325,7 +325,13 @@ class A11yCoreBuilder extends A11yCoreBuilderBase {
       const ownUrl = typeof frameOrPage.url === 'function' ? frameOrPage.url() : null;
       const frameUrl = isTop ? this._url || ownUrl : ownUrl;
       // withPacks()'s packs, sent only to a document that hasn't run them.
-      await this._registerPacks((fn, arg) => frameOrPage.evaluate(fn, arg), (script) => frameOrPage.evaluate(script));
+      if (typeof this._registerPacks === 'function') {
+        await this._registerPacks((fn, arg) => frameOrPage.evaluate(fn, arg), (script) => frameOrPage.evaluate(script));
+      } else {
+        // binding-base before 1.9: the script every time.
+        const packScript = this._packScript();
+        if (packScript) await frameOrPage.evaluate(packScript);
+      }
       // The text of the style sheets the frame can't read, fetched from Node
       // (binding-base 1.6.0 and core 1.14.0; nothing with older ones).
       // With the engine kept in the page, the sheets' texts are kept there too:
