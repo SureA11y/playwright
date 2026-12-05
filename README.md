@@ -243,6 +243,17 @@ Valid outcome values are `'pass'`, `'fail'`, `'cantTell'`, `'notApplicable'`. Th
 
 A result trimmed this way is no longer the whole scan to `@surea11y/core`'s reporters: JUnit counts one test per rule it finds, and EARL makes one assertion per rule. To keep a result small and still hand it to them, ask the engine for a compact one instead, with `.options({ output: { detail: 'findings' } })`: a rule that passed or did not apply keeps only its outcome, and every reporter reads it as the full result. An empty page's result goes from about 236 KB to 80 KB.
 
+
+### A gate that fails only on fails
+
+For a check that fails a build on any `fail` and nothing else, `.failGate()` leaves out the built-in rules `@surea11y/core` documents as never failing. The fails are the same, and the scan takes less time:
+
+```js
+const results = await new A11yCoreBuilder({ page }).failGate().reportOnly(['fail']).analyze();
+```
+
+Rules named with `.withRules()` still run, and the rules a pack (`.withPacks()`) or a custom rule changes are kept. Use it only for such a gate: the criteria the left-out rules check read as not evaluated in `rulesResults`, and their `cantTell` findings are gone. It needs `@surea11y/core` 1.19 and `@surea11y/binding-base` 1.9 or later; with older ones, or a pack named only by string in `.options({ packs })`, the scan runs every rule.
+
 ### Getting a live element handle, not just a selector string
 
 By default each occurrence carries a CSS selector + HTML snippet, not a live reference to the element. Opt in to a real Playwright `ElementHandle` with `.elementRef(true)`:

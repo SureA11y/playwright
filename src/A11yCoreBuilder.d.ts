@@ -254,6 +254,12 @@ export class A11yCoreBuilder {
   withPacks(packs: PackLike | PackLike[]): this;
   /** Post-filter checksResults down to only the given outcomes. */
   reportOnly(outcomes: Outcome | Outcome[]): this;
+  /**
+   * For a gate that fails only on `fail`: leaves out the built-in rules core documents as never
+   * failing (@surea11y/core 1.19 and @surea11y/binding-base 1.9 and later), with the same fails. Not for
+   * reports: their criteria read as not evaluated and their cantTell findings are gone.
+   */
+  failGate(enabled?: boolean): this;
   /** Opt in to also scanning every sub-frame on the page (including cross-origin iframes). */
   frames(enabled?: boolean): this;
   /**

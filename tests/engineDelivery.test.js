@@ -113,3 +113,31 @@ for (const browserType of ['chromium', 'firefox', 'webkit']) {
     }
   });
 }
+
+
+let ruleOutcomes = null;
+try {
+  ruleOutcomes = require('@surea11y/core/rule-outcomes');
+} catch (e) {
+  ruleOutcomes = null;
+}
+const skipGate = ruleOutcomes && typeof require('@surea11y/binding-base').A11yCoreBuilderBase.prototype.failGate === 'function'
+  ? false
+  : 'needs @surea11y/core 1.19 and @surea11y/binding-base 1.9 or later';
+const GATE_PAGE = '<html lang="en"><head><title>t</title></head><body><main><img src="x.png"><button></button><input type="text"><a href="#"></a><div role="button">x</div><table><tr><td>1</td></tr></table><h3>h</h3><p style="color:#aaa;background:#fff">grey</p></main></body></html>';
+const gateFails = (results) => results.checksResults.filter((r) => r.outcome === 'fail').map((r) => [r.ruleId, r.occurrences.length]).sort();
+
+test('failGate(): the same fails as a full scan, with fewer rules run', { skip: skipGate }, async () => {
+  const browser = await playwright.chromium.launch();
+  try {
+    const page = await browser.newPage();
+    await page.goto('data:text/html,' + encodeURIComponent(GATE_PAGE));
+    const full = await new A11yCoreBuilder({ page }).analyze();
+    const gated = await new A11yCoreBuilder({ page }).failGate().analyze();
+    assert.deepStrictEqual(gateFails(gated), gateFails(full));
+    assert.ok(gateFails(full).length > 0);
+    assert.ok(gated.checksResults.length < full.checksResults.length);
+  } finally {
+    await browser.close();
+  }
+});
