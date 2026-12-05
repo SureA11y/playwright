@@ -38,12 +38,24 @@ const inheritFrameReading = bindingBase.inheritFrameReading || ((above, reading)
 // plain object instead of throwing it: page.evaluate() keeps a thrown
 // error's message but drops its `code`. rethrowEngineError() below throws
 // it again on this side as an EngineError with `code` (and `selector`).
-const inPageScan = createInPageScan(runa11yCoreInPage);
-// eslint-disable-next-line no-eval
-const scanInPage = eval(`(args) => {
+// Built on first use: it takes the 5.6 MB engine source through eval().
+let scanInPage = null;
+const getScanInPage = () => {
+  if (!scanInPage) {
+    const inPageScan = createInPageScan(runa11yCoreInPage);
+    // eslint-disable-next-line no-eval
+    scanInPage = eval(`(args) => {
   const inPageScan = ${inPageScan.toString()};
   return inPageScan(args.url, args.contextSelector, args.engineOptions, args.runOnly);
 }`);
+  }
+  return scanInPage;
+};
+
+// The engine sent once per document and kept there between scans
+// (binding-base 1.9 and later); scanInPage otherwise.
+const engineDelivery =
+  typeof bindingBase.createEngineDelivery === 'function' ? bindingBase.createEngineDelivery(runa11yCoreInPage) : null;
 
 // Finds an occurrence's element through its shadow hosts. Since
 // @surea11y/core 1.10.0 an occurrence inside a shadow tree carries
@@ -283,12 +295,22 @@ class A11yCoreBuilder extends A11yCoreBuilderBase {
         typeof this._styleSheetEngineOptions === 'function'
           ? await this._styleSheetEngineOptions(frameOrPage, frameOptions)
           : frameOptions;
-      const result = rethrowEngineError(await frameOrPage.evaluate(scanInPage, {
-        url: frameUrl,
-        contextSelector: frameContextSelector,
-        engineOptions: scanOptions,
-        runOnly
-      }));
+      const result = rethrowEngineError(
+        engineDelivery
+          ? await bindingBase.scanWithCachedEngine(
+            (fn, arg) => frameOrPage.evaluate(fn, arg),
+            engineDelivery,
+            { pageUrl: frameUrl, contextSelector: frameContextSelector, engineOptions: scanOptions, runOnly },
+            // Playwright checks a function's whole source in Node before sending it: an argument is cheaper.
+            { sendEngineAs: 'data' }
+          )
+          : await frameOrPage.evaluate(getScanInPage(), {
+            url: frameUrl,
+            contextSelector: frameContextSelector,
+            engineOptions: scanOptions,
+            runOnly
+          })
+      );
       this._warnScanGaps(result, '@surea11y/playwright');
       // Right after the frame's scan, before reportOnly(): nothing unless
       // .screenshots() was called.
