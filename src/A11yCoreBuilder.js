@@ -337,24 +337,26 @@ class A11yCoreBuilder extends A11yCoreBuilderBase {
       // With the engine kept in the page, the sheets' texts are kept there too:
       // a later scan of the document fetches and sends only new ones.
       const holdStyleSheets = !!engineDelivery && this._fetchStyleSheets !== false;
+      // A binding-base with _scanWithStyleSheets() checks the sheets in the
+      // scan's own call: one round trip fewer when none is to be fetched.
+      const merged = !!engineDelivery && typeof this._scanWithStyleSheets === 'function';
       const scanOptions =
-        typeof this._styleSheetEngineOptions === 'function'
+        !merged && typeof this._styleSheetEngineOptions === 'function'
           ? await this._styleSheetEngineOptions(frameOrPage, frameOptions, { heldInPage: holdStyleSheets })
           : frameOptions;
+      const callInPage = (fn, arg) => frameOrPage.evaluate(fn, arg);
+      const scanArgs = { pageUrl: frameUrl, contextSelector: frameContextSelector, engineOptions: scanOptions, runOnly };
       const result = rethrowEngineError(
-        engineDelivery
-          ? await bindingBase.scanWithCachedEngine(
-            (fn, arg) => frameOrPage.evaluate(fn, arg),
-            engineDelivery,
-            { pageUrl: frameUrl, contextSelector: frameContextSelector, engineOptions: scanOptions, runOnly },
-            { sendEngineAs, holdStyleSheets, returnAs }
-          )
-          : await frameOrPage.evaluate(getScanInPage(), {
-            url: frameUrl,
-            contextSelector: frameContextSelector,
-            engineOptions: scanOptions,
-            runOnly
-          })
+        merged
+          ? await this._scanWithStyleSheets(frameOrPage, callInPage, engineDelivery, scanArgs, { sendEngineAs, holdStyleSheets, returnAs })
+          : engineDelivery
+            ? await bindingBase.scanWithCachedEngine(callInPage, engineDelivery, scanArgs, { sendEngineAs, holdStyleSheets, returnAs })
+            : await frameOrPage.evaluate(getScanInPage(), {
+              url: frameUrl,
+              contextSelector: frameContextSelector,
+              engineOptions: scanOptions,
+              runOnly
+            })
       );
       this._warnScanGaps(result, '@surea11y/playwright', frameOrPage);
       // Right after the frame's scan, before reportOnly(): nothing unless
