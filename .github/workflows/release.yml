@@ -36,7 +36,7 @@ jobs:
       # The engine ships from a different repo, so a binding tag can front-run it.
       - name: Verify the declared @surea11y/core range resolves on the registry
         run: |
-          # A dependency through 1.x and a peer from 2.0; this reads either.
+          # A peer from 2.0 (a dependency through 1.x); this reads either.
           RANGE="$(node -p "const p = require('./package.json'); (p.peerDependencies || {})['@surea11y/core'] || (p.dependencies || {})['@surea11y/core']")"
           if ! npm view "@surea11y/core@$RANGE" version >/dev/null 2>&1; then
             echo "::error::@surea11y/core@$RANGE does not resolve on npm — publish the engine first"
@@ -55,7 +55,7 @@ jobs:
           set -euo pipefail
           TARBALL="$(npm pack --pack-destination "$RUNNER_TEMP" | tail -1)"
           # Install it as the README says to, core beside the tarball, and alone,
-          # which still works while core is a regular dependency.
+          # where npm installs the peer itself.
           for CORE in @surea11y/core ""; do
             cd "$(mktemp -d)"
             npm init -y >/dev/null
