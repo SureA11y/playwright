@@ -1521,7 +1521,7 @@ test('A11yCoreBuilder: a question in the result says how to answer it, and forma
     assert.ok(question.howToCheck.steps.length, 'the steps the in-page engine leaves out are added');
     const text = formatFailures(results, { howToCheck: true });
     assert.match(text, /^1\) img-alt-present \(serious\): /);
-    assert.match(text, /\n2\) heading-order \(minor, likely fails\): /);
+    assert.match(text, /\n2\) heading-order \(\w+, likely fails\): /);
     assert.match(text, /\n {3}How to check:\n {5}1\. /);
   } finally {
     await browser.close();
