@@ -182,16 +182,18 @@ expect(getGatingFailures(results, gate), formatFailures(results, gate)).toEqual(
 `expect(x).toEqual([])` alone gets you a *working* gate, but the failure message is a raw, deeply-nested object diff — hundreds of lines for a handful of violations. `formatFailures(results)` turns that into a short, scannable block (one entry per occurrence, numbered, with rule ID/severity/selector/hint) that you hand to your assertion library's own failure-message parameter, as above. Each occurrence is read by its own outcome, and the list follows the order a review takes: failures first, then the [questions](#findings-that-need-review-leans-and-how-to-check) that likely fail, those that likely pass, and those only a person can answer. A real failure then prints:
 
 ```
-Error: 1) button-name-present (serious): This button has no accessible name.
+Error: 1) button-name-present (critical): This button has no accessible name.
    at main > button
    Give the button visible text, or name it with aria-label, so screen reader users know what it does.
+   Severity critical: The button has no name, so a screen reader user can't tell what it does before pressing it, and speech input users can't call it by name.
 2) img-alt-present (serious): This <img> has no alt attribute.
    at main > img
    Add an alt attribute that says what the image shows, or alt="" if the image is purely decorative.
+   Severity serious: A screen reader user gets no text for what the image shows, so its content is lost to them unless nearby text says the same.
 
 Part of the scan scope was not scanned: no element matched "#sidebar".
 
-Scanned with @surea11y/core 1.12.0.
+Scanned with @surea11y/core 1.20.0.
 ```
 
 Given the whole result, as here, it also lists what the scan left out (see `getScanGaps()` above; a scan whose `.include()` matched nothing never reads as "No accessibility violations found.") and its notes (`getScanNotes()`, such as a page shown in forced colors), and ends with the core release that produced the result. It still accepts `results.checksResults` alone, without those two parts. A finding inside a shadow tree is located through its shadow hosts, as `my-app >>> my-card >>> img` (`formatOccurrenceLocation(occurrence)` gives that line on its own); that notation is for reading, not a selector `document.querySelector()` takes. For a `.frames(true)` scan, format `results.topFrame` and each frame on its own: both functions throw a `TypeError` for the `{ topFrame, frames }` shape rather than report it as clean.
@@ -316,9 +318,10 @@ A `cantTell` is a question for a person: the engine couldn't prove the answer fr
 `formatFailures()` shows both: each question says beside its severity whether it likely fails, likely passes or needs review, then why, the caution, and with `{ howToCheck: true }` the steps:
 
 ```
-2) heading-order (minor, likely fails): This heading jumps from level 1 to level 3, skipping a level.
+2) heading-order (moderate, likely fails): This level-3 heading "Featured" follows the level-1 heading "Products", skipping a level.
    at html > body > main > h3
    Go down one level at a time, so an <h2> is followed by an <h3> rather than an <h4>, and the outline of the page stays easy to follow.
+   Severity moderate: A screen reader user moving by headings may think a section is missing or misread how the sections nest, though the content can still be read.
    Why it likely fails: The heading skips a level after the one before it.
    How to check:
      1. Find the heading the report names and note its level and the previous heading's level (from the report or the Accessibility pane).
