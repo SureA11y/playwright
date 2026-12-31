@@ -36,7 +36,7 @@ test('flags real accessibility issues (unlabeled button, missing alt, missing ti
 test('a well-formed page has no accessibility violations', async ({ page }) => {
   await page.goto(
     'data:text/html,<html lang="en"><head><title>Example</title></head>' +
-    '<body><main><h1>Hello</h1><button>Click me</button></main></body></html>'
+    '<body><main><h1>Hello</h1><button style="min-width:44px;min-height:44px">Click me</button></main></body></html>'
   );
 
   const results = await new A11yCoreBuilder({ page })
